@@ -34,7 +34,12 @@ Bootable OpenWrt port for the **Cisco Aironet AIR-CAP3702I** (and AIR-CAP3602I) 
 - **[docs/WIFI_PERFORMANCE.md](docs/WIFI_PERFORMANCE.md)**: Hardware/firmware investigation of the 3702i radio and Ethernet data path (Marco Mata + `ld-branch` follow-up).
 - **[docs/SMP.md](docs/SMP.md)**: Pre-kernel `boot/smp` stage (`boot/smp/shim.S` and `boot/smp/bootpg.S`) for bringing up `CPU1` and enabling the 256 KB L2 cache.
 - **[docs/CPU_CLOCK.md](docs/CPU_CLOCK.md)**: Build and select the standard SMP shim or the optional SC1023 800 MHz shim; verify the clock on both cores.
+- **[docs/QUICK_INSTALL.md](docs/QUICK_INSTALL.md)**: OpenWrt 25.12.6 quick-install guide and `tools/build_image.py` workflow for the 3702i and 2602i.
+- **[docs/OPENWRT_25_PORT.md](docs/OPENWRT_25_PORT.md)**: OpenWrt 25.12.6 (Linux 6.12.112) port notes, `0x01600000` wrapper link address fix, and hardware validation.
+- **[docs/AP2602_NOTES.md](docs/AP2602_NOTES.md)**: Cisco Aironet 2602i (`AIR-CAP2602I`) port notes, dual `mwl8k` radios, and flash clean-up logs.
 - **[docs/LOWER_AI_EXECUTION_PLAN.md](docs/LOWER_AI_EXECUTION_PLAN.md)**: Deterministic build, repack, TFTP RAM-boot, and benchmarking playbook.
+
+> **Warning:** Never use LuCI's "Flash new firmware" page or `sysupgrade` on these APs. OpenWrt is stored as one file on Cisco's flash filesystem and loaded by ROMMON; a generic OpenWrt upgrade would overwrite the Cisco filesystem and bootloader area.
 
 ## External Project References & Attribution
 
