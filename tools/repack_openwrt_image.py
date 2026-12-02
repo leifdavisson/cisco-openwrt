@@ -24,6 +24,8 @@ import struct
 import shutil
 import subprocess
 
+from fdt_clock import set_fdt_cpu_clock_hz
+
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_ZIMAGE = "/tmp/openwrt-raw.bin"
 DTB_FILE = os.path.join(PROJECT_DIR, "dts/cisco-3702i.dtb")
@@ -419,14 +421,11 @@ boot_hook_add initramfs do_mount_initramfs_overlay
         wrapper_head = f.read(ORIG_VMLINUX_XZ_OFFSET)
 
     # Patch DTB in wrapper_head (from offset 0xff40 to 0x14000)
+    with open(DTB_FILE, "rb") as f:
+        dtb_bytes = set_fdt_cpu_clock_hz(f.read(), args.cpu_mhz * 1_000_000)
     clock_dtb = os.path.join(WORK_DIR, "cisco-3702i.dtb")
-    shutil.copyfile(DTB_FILE, clock_dtb)
-    for cpu in (0, 1):
-        subprocess.run(["fdtput", "-t", "u", clock_dtb,
-                        f"/cpus/PowerPC,P1020@{cpu}", "clock-frequency",
-                        str(args.cpu_mhz * 1_000_000)], check=True)
-    with open(clock_dtb, "rb") as f:
-        dtb_bytes = f.read()
+    with open(clock_dtb, "wb") as f:
+        f.write(dtb_bytes)
 
     dtb_offset = wrapper_head.find(b"\xd0\x0d\xfe\xed")
     assert dtb_offset != -1

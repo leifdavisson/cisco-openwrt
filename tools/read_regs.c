@@ -34,7 +34,7 @@ int main() {
 
     // Decode SVR
     uint32_t dev = (svr >> 16) & 0xffff;
-    printf("SVR Device ID: 0x%04x (MajRev:%d MinRev:%d)\n", dev, (svr >> 4) & 0xf, svr & 0xf);
+    printf("SVR Device ID: 0x%04x (MajRev:%u MinRev:%u)\n", dev, (svr >> 4) & 0xf, svr & 0xf);
 
     // Check GUTS PORDEVSR (0xe0000)
     uint32_t pordevsr = *(volatile uint32_t *)(ccsr + 0xe0000);

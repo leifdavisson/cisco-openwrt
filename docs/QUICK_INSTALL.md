@@ -28,7 +28,7 @@ No TFTP server, IP plan or firewall rule is needed for the install.
 
 ## 1. Get the image
 
-Prebuilt, as installed on the test unit — from the [`images` branch](../../../tree/images):
+Prebuilt, as installed on the test unit — from the [`images` branch](https://github.com/leifdavisson/cisco-openwrt/tree/images):
 
 ```bash
 git fetch origin images

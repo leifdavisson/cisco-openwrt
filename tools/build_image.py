@@ -35,6 +35,8 @@ import subprocess
 import sys
 from typing import Any
 
+from fdt_clock import set_fdt_cpu_clock_hz
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 RELEASES: dict[str, dict[str, Any]] = {
@@ -58,7 +60,7 @@ UNUSED_AUTOLOAD = ("ath9k", "usb-common", "usb-core", "usb-ehci", "usb2", "usb2-
                    "ppp", "pppoe", "pppox", "slhc")
 
 MAC_HOOK = """# The per-unit Ethernet MAC: on the 3702i it is the MAC_ADDR= record in the manufacturing block
-# inside mtd "rommon_env". Without it p1023_fman_im uses the same 02:00:00:37:02:01 on every AP.
+# inside mtd "rommon_env". Without it p1023_fman_im generates a random locally-administered MAC.
 # (The 2602i keeps its MAC in an I2C SEEPROM cookie instead - not read yet, see docs/AP2602_NOTES.md.
 # Do not scan the whole flash for MAC_ADDR=: free flashfs blocks hold stale copies that disappear.)
 cisco_fman_mac() {
@@ -181,22 +183,24 @@ done
     return text + "\nexit 0\n"
 
 
-def build_smp_stage(sdk: str, gcc: str, work: str, stage_addr: int, wrapper_entry: int) -> bytes:
-    """Assemble boot/smp: the pre-kernel stage (L2 cache on, core 1 released into a spin table)."""
+def build_smp_stage(sdk: str, gcc: str, work: str, stage_addr: int, wrapper_entry: int, cpu_mhz: int) -> bytes:
+    """Assemble boot/smp via boot/smp/build.sh (standard inherited clock or SC1023 800 MHz jog)."""
     cross = os.path.join(sdk, f"staging_dir/toolchain-powerpc_8548_{gcc}_musl/bin/powerpc-openwrt-linux-musl-")
     src = os.path.join(REPO, "boot/smp")
     out = os.path.join(work, "smp")
     os.makedirs(out, exist_ok=True)
-    run(cross + "gcc", "-c", "-mcpu=8548", "-o", os.path.join(out, "bootpg.o"), os.path.join(src, "bootpg.S"))
-    run(cross + "ld", "-Ttext=0xfffff000", "-o", os.path.join(out, "bootpg.elf"), os.path.join(out, "bootpg.o"))
-    run(cross + "objcopy", "-O", "binary", os.path.join(out, "bootpg.elf"), os.path.join(out, "bootpg.bin"))
+    res = subprocess.run(
+        [os.path.join(src, "build.sh"), out, hex(stage_addr), hex(wrapper_entry)],
+        env={**os.environ, "CROSS_COMPILE": cross},
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        sys.exit(f"[!] SMP stage build failed\n{res.stdout}\n{res.stderr}")
     if os.path.getsize(os.path.join(out, "bootpg.bin")) != 4096:
         sys.exit("[!] secondary boot page is not exactly 4096 bytes")
-    run(cross + "gcc", "-c", "-mcpu=8548", f"-DWRAPPER_ENTRY={wrapper_entry:#x}", f"-Wa,-I{out}",
-        "-o", os.path.join(out, "shim.o"), os.path.join(src, "shim.S"))
-    run(cross + "ld", f"-Ttext={stage_addr:#x}", "-o", os.path.join(out, "shim.elf"), os.path.join(out, "shim.o"))
-    run(cross + "objcopy", "-O", "binary", os.path.join(out, "shim.elf"), os.path.join(out, "shim.bin"))
-    with open(os.path.join(out, "shim.bin"), "rb") as f:
+    mode = "800mhz" if cpu_mhz == 800 else "standard"
+    with open(os.path.join(out, f"shim-{mode}.bin"), "rb") as f:
         return f.read()
 
 
@@ -217,6 +221,8 @@ def main() -> int:
     ap.add_argument("--no-overlay", action="store_true", help="plain initramfs, nothing saved to flash")
     ap.add_argument("--no-smp", action="store_true",
                     help="leave out the pre-kernel stage (boot/smp): one CPU core, L2 cache enabled later by l2cache.ko")
+    ap.add_argument("--cpu-mhz", type=int, choices=(480, 800), default=480,
+                    help="SMP shim CPU clock on 3702i: standard inherited 480 MHz (default) or SC1023 rev 1.1 800 MHz jog")
     ap.add_argument("--pubkey", help="install this SSH public key and disable password logins")
     ap.add_argument("--drivers", default=os.path.join(REPO, "driver"), help="directory with the built .ko files")
     ap.add_argument("--fw-8864", default="/tmp/mwl_fw/lib/firmware/mwlwifi/88W8864.bin")
@@ -227,6 +233,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.ip and not args.gw:
         ap.error("--ip needs --gw")
+    if args.cpu_mhz == 800 and (args.no_smp or args.model != "3702i"):
+        ap.error("--cpu-mhz 800 requires SMP on model 3702i")
 
     c = RELEASES[args.release]
     model = MODELS[args.model]
@@ -339,6 +347,8 @@ def main() -> int:
     head = bytearray(raw[:c["xz_off"]])
     with open(args.dtb, "rb") as f:
         dtb = f.read()
+    if args.model == "3702i":
+        dtb = set_fdt_cpu_clock_hz(dtb, args.cpu_mhz * 1_000_000)
     dtb_off = head.find(b"\xd0\x0d\xfe\xed")
     if dtb_off < 0 or dtb_off + len(dtb) > c["xz_off"]:
         sys.exit("[!] DTB does not fit in the wrapper's DTB slot")
@@ -349,7 +359,7 @@ def main() -> int:
         # wrapper's BSS (zero padding keeps the BSS zero); the stage ends by jumping to +0x340 itself.
         if struct.unpack(">I", image[:4])[0] != 0x48000340 or len(image) > c["stage_off"] - 0x1400:
             sys.exit("[!] unexpected wrapper layout, cannot attach the SMP stage (use --no-smp)")
-        stage = build_smp_stage(sdk, c["gcc"], work, c["load"] + c["stage_off"], c["load"] + 0x340)
+        stage = build_smp_stage(sdk, c["gcc"], work, c["load"] + c["stage_off"], c["load"] + 0x340, args.cpu_mhz)
         image[:4] = struct.pack(">I", 0x48000000 | c["stage_off"])
         image = image.ljust(c["stage_off"], b"\0") + stage
         print(f"[+] SMP stage  {len(stage)} bytes at {c['load'] + c['stage_off']:#010x}")

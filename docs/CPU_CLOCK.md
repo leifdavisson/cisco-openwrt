@@ -14,11 +14,12 @@ CCB/FMan stay at 320 MHz and the time base stays at 40 MHz.
 
 ## Build and select
 
-The OpenWrt 23.05 repacker builds both shims and selects the requested one.
-It also sets both CPU `clock-frequency` properties in its private DTB copy;
-the bus and time-base properties are unchanged. `fdtput` from the device-tree
-compiler tools must be installed in addition to the repacker's existing SDK
-and image prerequisites.
+The OpenWrt 23.05 repacker (`tools/repack_openwrt_image.py`) and the unified
+23.05/25.12 image builder (`tools/build_image.py`) both build the two shims
+and select the requested one. They also patch both CPU `clock-frequency`
+properties in a private DTB copy directly in Python (`tools/fdt_clock.py`);
+the bus and time-base properties are unchanged, and no external `fdtput`
+binary is required.
 
 ```sh
 python3 tools/repack_openwrt_image.py --cpu-mhz 480
@@ -28,8 +29,8 @@ python3 tools/repack_openwrt_image.py --cpu-mhz 800
 cp ~/Downloads/openwrt-3702i.bin ~/Downloads/openwrt-3702i-800mhz.bin
 ```
 
-With no option, the repacker selects the standard shim. This option is for
-the 23.05 repacker; the separate 25.x repacker is unchanged.
+With no option, both builders select the standard 480 MHz shim (`build_image.py`
+also accepts `--cpu-mhz 480` or `--cpu-mhz 800` on `--model 3702i`).
 
 To build the two standalone shim binaries for an existing wrapper layout:
 

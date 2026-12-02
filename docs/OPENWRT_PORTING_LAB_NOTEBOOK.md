@@ -76,8 +76,8 @@ By analyzing `bl-3600.bin` and the tarball files, we discovered:
 
 ### Log 004: Tooling Implementation
 We developed custom utilities in the repository to support our OpenWrt porting pipeline:
-- [`tools/mkciscoimage.py`](tools/mkciscoimage.py): Packages raw Linux kernel binaries (`vmlinux.bin`) into valid `MZIP` containers that Cisco ROMMON can unpack and execute.
-- [`dts/cisco-3702i.dts`](dts/cisco-3702i.dts): Device Tree source defining the P1020 CPU, NS16550 UART, eTSEC Ethernet, and PCIe radio buses.
+- [`tools/mkciscoimage.py`](../tools/mkciscoimage.py): Packages raw Linux kernel binaries (`vmlinux.bin`) into valid `MZIP` containers that Cisco ROMMON can unpack and execute.
+- [`dts/cisco-3702i.dts`](../dts/cisco-3702i.dts): Device Tree source defining the P1020 CPU, NS16550 UART, eTSEC Ethernet, and PCIe radio buses.
 
 ### Log 005: Hardware Register Validation
 From live privileged exec queries on the device:
@@ -153,7 +153,7 @@ flowchart TD
 #### 3. Execution Verification Milestones
 1. **ROMMON MZIP Re-pack Test**:
    - Extracted Cisco's raw secondary bootloader.
-   - Re-packed it using [`tools/mkciscoimage.py`](tools/mkciscoimage.py) ([View code](tools/mkciscoimage.py)).
+   - Re-packed it using [`tools/mkciscoimage.py`](../tools/mkciscoimage.py) ([View code](../tools/mkciscoimage.py)).
    - Loaded over TFTP (`boot tftp://192.168.1.153/repacked-cisco.mzip`).
    - ROMMON output:
      ```text
@@ -182,9 +182,9 @@ flowchart TD
      stb     r3, 0(r4)          # Transmit character
      blr
      ```
-   - Updated [`tools/baremetal/hello.s`](tools/baremetal/hello.s) ([Open file](tools/baremetal/hello.s)) with the exact `0xE0004500` routine.
+   - Updated `tools/baremetal/hello.s` with the exact `0xE0004500` routine.
    - Built a dedicated persistent Docker toolchain image (`cisco-builder:latest`) with `powerpc-linux-gnu-gcc` and `binutils`.
-   - Assembled and packaged [`~/Downloads/hello_patched2.mzip`](file://~/Downloads/hello_patched2.mzip) (234 KB) with dual CRC16-CCITT.
+   - Assembled and packaged `~/Downloads/hello_patched2.mzip` (234 KB) with dual CRC16-CCITT.
    - **EXECUTION CONFIRMED ON HARDWARE**: ROMMON uncompressed `hello_patched2.mzip` at `0x02003000`, jumped to entry point, executed our custom PowerPC code, and started actively streaming heartbeat dots (`................`) over `/dev/ttyUSB0` at 9600 baud!
 
 ### Entry 2026-11-08: ROMMON Binary Decompilation & Native Segment Type 0 (Uncompressed MZIP Streaming)
@@ -205,17 +205,17 @@ By extracting `ap3g2-bl-3600` (640 KB bzip2-compressed bootloader binary) from C
 
 #### 2. DTS CCSRBAR Alignment with ROMMON MMU
 - In ROMMON, TLB1 maps CCSR at **`0xE0000000`** with UART0 at `0xE0004500` (divisor `0x0823` at 9600 baud, CCB clock `320 MHz`).
-- Updated [`dts/cisco-3702i.dts`](dts/cisco-3702i.dts) ([Open cisco-3702i.dts](dts/cisco-3702i.dts)):
+- Updated [`dts/cisco-3702i.dts`](../dts/cisco-3702i.dts) ([Open cisco-3702i.dts](../dts/cisco-3702i.dts)):
   - `stdout-path = "/soc@e0000000/serial@4500:9600n8";`
   - `soc@e0000000` with `ranges = <0x0 0x0 0xe0000000 0x100000>;`
   - `bus-frequency = <320000000>;`
   - `timebase-frequency = <40000000>;`
-- Recompiled to [`dts/cisco-3702i.dtb`](dts/cisco-3702i.dtb) ([Open cisco-3702i.dtb](dts/cisco-3702i.dtb)) and injected into the Linux PowerPC position-independent boot wrapper (`/tmp/openwrt-cisco-raw.bin`).
+- Recompiled to [`dts/cisco-3702i.dtb`](../dts/cisco-3702i.dtb) ([Open cisco-3702i.dtb](../dts/cisco-3702i.dtb)) and injected into the Linux PowerPC position-independent boot wrapper (`/tmp/openwrt-cisco-raw.bin`).
 
 #### 3. Complete Image Packaging
-- Updated [`tools/mkciscoimage.py`](tools/mkciscoimage.py) ([Open mkciscoimage.py](tools/mkciscoimage.py)) with `pack-raw`.
-- Packaged [`~/Downloads/openwrt-3702i.bin`](file://~/Downloads/openwrt-3702i.bin) (7,001,329 bytes, Segment Type 0, load address `0x01500000`, entry point `0x01500000`, Header CRC `0x2062`, Segment CRC `0x173e`).
-- Automated live runner created: [`tools/boot_openwrt_live.py`](tools/boot_openwrt_live.py) ([Open boot_openwrt_live.py](tools/boot_openwrt_live.py)).
+- Updated [`tools/mkciscoimage.py`](../tools/mkciscoimage.py) ([Open mkciscoimage.py](../tools/mkciscoimage.py)) with `pack-raw`.
+- Packaged `~/Downloads/openwrt-3702i.bin` (7,001,329 bytes, Segment Type 0, load address `0x01500000`, entry point `0x01500000`, Header CRC `0x2062`, Segment CRC `0x173e`).
+- Automated live runner created: `tools/boot_openwrt_live.py`.
 
 
 

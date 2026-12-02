@@ -10,14 +10,14 @@ jobs:
   python-lint-and-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Install Python dev tools
-        run: python -m pip install --upgrade pip pytest ruff mypy pyserial
+        run: python -m pip install --upgrade pip pytest ruff mypy
 
       - name: Lint with ruff
         run: ruff check .
@@ -31,18 +31,20 @@ jobs:
   dts-and-c-checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install dtc and cppcheck
         run: |
           sudo apt-get update
           sudo apt-get install -y device-tree-compiler cppcheck
 
-      - name: Validate Device Tree syntax
+      - name: Validate Device Trees and verify tracked DTB parity
         run: |
-          dtc -I dts -O dtb -o /dev/null dts/cisco-3702i.dts
+          dtc -I dts -O dtb -o /tmp/cisco-3702i.dtb dts/cisco-3702i.dts
+          cmp -s /tmp/cisco-3702i.dtb dts/cisco-3702i.dtb || (echo "dts/cisco-3702i.dtb is out of sync with dts/cisco-3702i.dts" && exit 1)
+          dtc -I dts -O dtb -o /tmp/cisco-2602i.dtb dts/cisco-2602i.dts
+          cmp -s /tmp/cisco-2602i.dtb dts/cisco-2602i.dtb || (echo "dts/cisco-2602i.dtb is out of sync with dts/cisco-2602i.dts" && exit 1)
           dtc -I dts -O dtb -o /dev/null dts/cisco-3702i-dpaa.dts
-          dtc -I dts -O dtb -o /dev/null dts/cisco-2602i.dts
 
       - name: Static analysis on userspace C tools
         run: cppcheck --enable=warning,performance,portability --error-exitcode=0 tools/*.c
@@ -50,10 +52,10 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

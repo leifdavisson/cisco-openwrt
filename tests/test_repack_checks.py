@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Safety checks for Cisco 3702i DTS and OpenWrt image repacking parameters."""
+"""Safety checks for Cisco 3702i DTS, FDT clock patching, and OpenWrt image repacking."""
 
+import importlib.util
 import re
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+_spec = importlib.util.spec_from_file_location("fdt_clock", REPO_ROOT / "tools" / "fdt_clock.py")
+assert _spec and _spec.loader
+fdt_clock = importlib.util.module_from_spec(_spec)
+sys.modules["fdt_clock"] = fdt_clock
+_spec.loader.exec_module(fdt_clock)
 
 
 def test_dts_uses_rommon_ccsrbar() -> None:
@@ -12,6 +20,24 @@ def test_dts_uses_rommon_ccsrbar() -> None:
     dts_text = (REPO_ROOT / "dts" / "cisco-3702i.dts").read_text(encoding="utf-8")
     assert "soc@e0000000" in dts_text
     assert "/soc@e0000000/serial@4500:9600n8" in dts_text
+
+
+def test_3702i_dtb_default_clock_and_fdt_patcher() -> None:
+    """Verify tracked cisco-3702i.dtb defaults to 480 MHz and round-trips to 800 MHz via fdt_clock."""
+    dtb_bytes = (REPO_ROOT / "dts" / "cisco-3702i.dtb").read_bytes()
+    clocks_480 = fdt_clock.get_fdt_cpu_clock_hz(dtb_bytes)
+    assert clocks_480 == {
+        "/cpus/PowerPC,P1020@0": 480_000_000,
+        "/cpus/PowerPC,P1020@1": 480_000_000,
+    }
+
+    patched_800 = fdt_clock.set_fdt_cpu_clock_hz(dtb_bytes, 800_000_000)
+    assert len(patched_800) == len(dtb_bytes)
+    assert fdt_clock.get_fdt_cpu_clock_hz(patched_800) == {
+        "/cpus/PowerPC,P1020@0": 800_000_000,
+        "/cpus/PowerPC,P1020@1": 800_000_000,
+    }
+    assert fdt_clock.set_fdt_cpu_clock_hz(patched_800, 480_000_000) == dtb_bytes
 
 
 def test_repack25_load_addr_matches_wrapper_link_address() -> None:
