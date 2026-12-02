@@ -28,12 +28,12 @@ No TFTP server, IP plan or firewall rule is needed for the install.
 
 ## 1. Get the image
 
-Prebuilt, as installed on the test unit — from the [`images` branch](https://github.com/leifdavisson/cisco-openwrt/tree/images):
+Prebuilt generic images — from [Release `v25.12.6-openwrt`](https://github.com/leifdavisson/cisco-openwrt/releases/tag/v25.12.6-openwrt):
 
 ```bash
-git fetch origin images
-git show origin/images:openwrt-25.12.6-cisco-3702i.bin > openwrt-25.12.6-cisco-3702i.bin
-git show origin/images:SHA256SUMS | sha256sum -c -
+curl -LO https://github.com/leifdavisson/cisco-openwrt/releases/download/v25.12.6-openwrt/openwrt-25.12.6-cisco-3702i.bin
+curl -LO https://github.com/leifdavisson/cisco-openwrt/releases/download/v25.12.6-openwrt/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 Or build it yourself (section 3 of [OPENWRT_25_PORT.md](OPENWRT_25_PORT.md) for the SDK and modules):
